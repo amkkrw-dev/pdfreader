@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BacaIn</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial;background:#f6f2ea}
+header{position:fixed;top:0;left:0;right:0;z-index:10;background:#1a1a2e;padding:12px 14px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input{padding:10px 12px;border-radius:12px;border:1px solid #ddd;font-size:15px;background:white}
+button{background:#ff6b35;color:white;border:none;font-weight:700}
+button.secondary{background:white;color:#222}
+button.small{padding:6px 10px;font-size:13px}
+#uploadBtn{background:#2ecc71}
+#searchInput{flex:1;min-width:140px}
+#searchBar{display:flex;flex-wrap:wrap;gap:6px;width:100%;background:rgba(255,255,255,.1);padding:8px;border-radius:12px}
+#searchBar label{color:white;font-size:12px;display:flex;align-items:center;gap:4px}
+#searchBar input[type=checkbox]{width:16px;height:16px}
+main{padding:260px 14px 20px;max-width:800px;margin:0 auto}
+#reader{height:calc(100vh - 300px);overflow-y:auto;background:white;border-radius:16px;padding:22px;line-height:1.9;font-size:19px}
+#status{font-size:13px;color:#ffeb3b;margin-top:8px;min-height:16px}
+#progressBar{height:6px;background:rgba(255,255,255,.2);border-radius:10px;margin-top:10px;overflow:hidden}
+#progressFill{height:100%;background:#2ecc71;width:0%}
+#progressText{font-size:12px;color:white;margin-top:4px;display:flex;justify-content:space-between}
+#bookmarkPanel{background:rgba(255,255,255,.1);border-radius:12px;padding:8px;margin-top:8px;display:none}
+.bookmarkItem{background:white;border-radius:10px;padding:8px 10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+/* HIGHLIGHT PENCARIAN */
+mark{background:#ffe600;padding:1px 2px;border-radius:3px}
+mark.related{background:#ffcc80}
+mark.active{background:#ff6b35;color:white;padding:2px 4px}
+mark.active-related{background:#e65100;color:white}
+/* PEMISAH HALAMAN */
+.pageBreak{display:flex;align-items:center;gap:12px;margin:28px 0 18px;color:#999;font-size:12px;font-weight:700;letter-spacing:1px}
+.pageBreak::before,.pageBreak::after{content:"";flex:1;height:1px;background:#e0e0e0}
+.pageNum{background:#f0f0f0;padding:4px 12px;border-radius:20px;border:1px solid #ddd}
+.pageContent{margin-bottom:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="controls">
+    <input type="file" id="fileInput" accept=".pdf,.docx,.txt" hidden>
+    <button id="uploadBtn" onclick="document.getElementById('fileInput').click()">📂 Upload Dokumen</button>
+    <select id="voiceRate"><option value="0.8">Lambat</option><option value="1" selected>Normal</option><option value="1.3">Cepat</option></select>
+    <button onclick="speakText()">🔊 Bacakan</button>
+    <button class="secondary" onclick="stopSpeak()">⏹️ Stop</button>
+    <select id="targetLang"><option value="id">Ke Indonesia</option><option value="en">Ke Inggris</option></select>
+    <button onclick="translateText()">🌐 Terjemahkan</button>
+    <button class="secondary" onclick="changeFont(1)">A+</button>
+    <button class="secondary" onclick="changeFont(-1)">A-</button>
+    <button class="secondary" onclick="markBookmark()">🔖 Tandai</button>
+    <button class="secondary" onclick="toggleBookmarkPanel()">📑 Tanda (<span id="bookmarkCount">0</span>)</button>
+  </div>
+  <!-- PENCARIAN -->
+  <div id="searchBar">
+    <input id="searchInput" placeholder="🔍 Cari kata... misal: baca" oninput="doSearch()" onkeydown="if(event.key==='Enter') nextResult()">
+    <button class="small" onclick="prevResult()">‹ Sebelumnya</button>
+    <button class="small" onclick="nextResult()">Berikutnya ›</button>
+    <button class="small secondary" onclick="clearSearch()">✕ Hapus</button>
+    <label><input type="checkbox" id="exactWord"> Kata persis</label>
+    <label><input type="checkbox" id="caseSensitive"> Huruf besar/kecil</label>
+    <label><input type="checkbox" id="includeRelated" checked> Kata berhubungan</label>
+    <span id="searchCount" style="color:#ffeb3b;font-size:12px"></span>
+  </div>
+  <div id="progressBar"><div id="progressFill"></div></div>
+  <div id="progressText"><span id="progressLabel">Belum mulai membaca • 0%</span><span id="timerBadge">⏱️ 00:00</span></div>
+  <button id="resumeBtn" style="background:#9b59b6;display:none;width:100%;margin-top:8px;padding:10px;border-radius:12px;color:white;border:none;font-weight:700" onclick="resumeReading()">▶️ Lanjutkan</button>
+  <div id="bookmarkPanel"><div id="bookmarkList"></div></div>
+  <div id="status"></div>
+</header>
+
+<main><div id="reader"><h2>Selamat datang di BacaIn 👋</h2><p>Upload file <b>PDF, DOCX, atau TXT</b>. Aplikasi akan mengubahnya menjadi teks bersih yang nyaman dibaca.</p></div></main>
+
+<script>
+let originalText="", currentText="", currentFile="", sentences=[], currentIdx=0, isSpeaking=false, fontSize=19;
+let bookmarks=JSON.parse(localStorage.getItem('bacain_bookmarks')||'[]');
+let seconds=0, totalSeconds=parseInt(localStorage.getItem('bacain_total_time')||'0'), timerInterval=null;
+let searchResults=[], currentResultIdx=-1, lastSearch="";
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+function setStatus(t){document.getElementById('status').innerText=t}
+function changeFont(d){fontSize+=d*2; document.getElementById('reader').style.fontSize=fontSize+'px'}
+const reader=document.getElementById('reader');
+function fmt(s){const m=Math.floor(s/60),d=s%60; return String(m).padStart(2,'0')+':'+String(d).padStart(2,'0')}
+function updateTimer(){document.getElementById('timerBadge').innerText=`⏱️ ${fmt(seconds)} • Total: ${fmt(totalSeconds)}`}
+function startTimer(){if(timerInterval) return; timerInterval=setInterval(()=>{seconds++; totalSeconds++; localStorage.setItem('bacain_total_time', totalSeconds); updateTimer();},1000)}
+reader.addEventListener('scroll', ()=>{ startTimer(); if(!currentText) return; const pct=Math.round(reader.scrollTop/(reader.scrollHeight-reader.clientHeight)*100)||0; document.getElementById('progressFill').style.width=pct+'%'; document.getElementById('progressLabel').innerText=`Membaca: ${currentFile} • ${pct}%`; localStorage.setItem('bacain_last', JSON.stringify({file:currentFile, scroll:reader.scrollTop, pct:pct, text:currentText})); });
+
+// === RENDER + PEMISAH HALAMAN ===
+function renderText(t){
+  const paras=t.split('\n\n');
+  let html=''; let page=1; let countInPage=0;
+  // 1 halaman = 5 paragraf, biar kayak buku
+  const PAR_PER_PAGE=5;
+  paras.forEach((p,i)=>{
+    if(countInPage===0){
+      html+=`<div class="pageBreak"><span class="pageNum">📄 Halaman ${page}</span></div><div class="pageContent">`;
+    }
+    html+= i===0? `<h2>${p.slice(0,120)}</h2>` : `<p>${p}</p>`;
+    countInPage++;
+    if(countInPage>=PAR_PER_PAGE || i===paras.length-1){ html+=`</div>`; countInPage=0; page++; }
+  });
+  reader.innerHTML=html;
+  // Kalau ada pencarian aktif, terapkan lagi
+  if(lastSearch) applyHighlight();
+}
+
+// === PENCARIAN AKURAT KAYAK WORD ===
+function getRelatedWords(word){
+  // Awalan & akhiran Bahasa Indonesia
+  const lowers=word.toLowerCase();
+  const prefixes=['me','mem','men','meng','di','ter','ber','pe','pem','pen','peng','ke','se','per'];
+  const suffixes=['kan','an','nya','lah','kah','pun','i'];
+  let related=new Set([word]);
+  prefixes.forEach(pre=>{ related.add(pre+lowers); related.add(pre+lowers.slice(0,1)+lowers); });
+  suffixes.forEach(suf=>{ related.add(lowers+suf); });
+  // Contoh: baca -> membaca, dibaca, bacaan, pembaca, terbaca
+  related.add('mem'+lowers); related.add('membaca'.includes(lowers)?'membaca':lowers);
+  return [...related];
+}
+function doSearch(){
+  const q=document.getElementById('searchInput').value.trim();
+  lastSearch=q;
+  if(!q){ clearHighlight(); document.getElementById('searchCount').innerText=''; return; }
+  applyHighlight();
+}
+function applyHighlight(){
+  const q=lastSearch; if(!q) return;
+  const exact=document.getElementById('exactWord').checked;
+  const caseSens=document.getElementById('caseSensitive').checked;
+  const includeRelated=document.getElementById('includeRelated').checked;
+  // Hapus highlight lama tapi pertahankan struktur halaman
+  // Kita render ulang dulu dari currentText
+  const paras=currentText.split('\n\n');
+  let html=''; let page=1, countInPage=0;
+  paras.forEach((p,i)=>{
+    if(countInPage===0) html+=`<div class="pageBreak"><span class="pageNum">📄 Halaman ${page}</span></div><div class="pageContent">`;
+    let text=p;
+    // Highlight kata utama + kata berhubungan
+    let words=[q];
+    if(includeRelated) words=[...new Set([...words, ...getRelatedWords(q)])];
+    // Urutkan kata terpanjang dulu biar tidak tertimpa
+    words.sort((a,b)=>b.length-a.length);
+    words.forEach((w,wi)=>{
+      const isMain = wi===0;
+      const flags = caseSens ? 'g' : 'gi';
+      const pattern = exact ? `\\b${escapeReg(w)}\\b` : escapeReg(w);
+      try{ text=text.replace(new RegExp(pattern, flags), (m)=>`<mark class="${isMain?'':'related'}" data-word="${w}">${m}</mark>`); }catch(e){}
+    });
+    html+= i===0? `<h2>${text.slice(0,300)}</h2>` : `<p>${text}</p>`;
+    countInPage++; if(countInPage>=5 || i===paras.length-1){ html+=`</div>`; countInPage=0; page++; }
+  });
+  reader.innerHTML=html;
+  searchResults=[...reader.querySelectorAll('mark')];
+  currentResultIdx = searchResults.length ? 0 : -1;
+  const mainCount=reader.querySelectorAll('mark:not(.related)').length;
+  const relCount=reader.querySelectorAll('mark.related').length;
+  document.getElementById('searchCount').innerText = searchResults.length ? `✅ ${mainCount} kata "${q}" + ${relCount} kata berhubungan • Total ${searchResults.length} hasil` : `❌ Tidak ditemukan "${q}"`;
+  if(searchResults.length) jumpToResult(0);
+}
+function escapeReg(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+function jumpToResult(idx){
+  searchResults.forEach(m=>m.classList.remove('active','active-related'));
+  if(idx<0||idx>=searchResults.length) return;
+  const el=searchResults[idx];
+  const isRel=el.classList.contains('related');
+  el.classList.add(isRel?'active-related':'active');
+  el.scrollIntoView({behavior:'smooth', block:'center'});
+  document.getElementById('searchCount').innerText+=` • Hasil ${idx+1}/${searchResults.length}`;
+}
+function nextResult(){ if(!searchResults.length) return; currentResultIdx=(currentResultIdx+1)%searchResults.length; jumpToResult(currentResultIdx); }
+function prevResult(){ if(!searchResults.length) return; currentResultIdx=(currentResultIdx-1+searchResults.length)%searchResults.length; jumpToResult(currentResultIdx); }
+function clearSearch(){ document.getElementById('searchInput').value=''; lastSearch=''; searchResults=[]; renderText(currentText); document.getElementById('searchCount').innerText=''; }
+function clearHighlight(){ renderText(currentText); }
+
+// === BOOKMARK ===
+function markBookmark(){ if(!currentText) return alert('Upload dulu'); const note=prompt('Nama penanda:', 'Tanda '+(bookmarks.length+1)); if(!note) return; const pct=Math.round(reader.scrollTop/(reader.scrollHeight-reader.clientHeight)*100)||0; bookmarks.push({id:Date.now(), file:currentFile, scroll:reader.scrollTop, pct:pct, note:note, date:new Date().toLocaleString('id-ID')}); localStorage.setItem('bacain_bookmarks', JSON.stringify(bookmarks)); renderBookmarkList(); setStatus('🔖 Tersimpan: '+note); document.getElementById('bookmarkPanel').style.display='block'; }
+function renderBookmarkList(){ document.getElementById('bookmarkCount').innerText=bookmarks.length; const list=document.getElementById('bookmarkList'); if(!bookmarks.length){ list.innerHTML='<p style="color:white;font-size:12px">Belum ada penanda</p>'; return; } list.innerHTML=bookmarks.map(b=>`<div class="bookmarkItem"><div><b>🔖 ${b.note}</b><br><span>${b.file} • ${b.pct}% • ${b.date}</span></div><div><button class="small" onclick="goToBookmark(${b.id})">Lompat</button> <button class="small secondary" onclick="deleteBookmark(${b.id})">✕</button></div></div>`).join(''); }
+function toggleBookmarkPanel(){ const p=document.getElementById('bookmarkPanel'); p.style.display=p.style.display==='block'?'none':'block'; renderBookmarkList(); }
+function goToBookmark(id){ const b=bookmarks.find(x=>x.id===id); if(!b) return; reader.scrollTop=b.scroll; document.getElementById('bookmarkPanel').style.display='none'; }
+function deleteBookmark(id){ bookmarks=bookmarks.filter(x=>x.id!==id); localStorage.setItem('bacain_bookmarks', JSON.stringify(bookmarks)); renderBookmarkList(); }
+window.addEventListener('load', ()=>{ updateTimer(); renderBookmarkList(); const last=JSON.parse(localStorage.getItem('bacain_last')||'null'); if(last&&last.text){ currentText=last.text; originalText=last.text; currentFile=last.file; renderText(currentText); const btn=document.getElementById('resumeBtn'); btn.style.display='block'; btn.innerText=`▶️ Lanjutkan "${last.file}" dari ${last.pct}%`; } });
+function resumeReading(){ const last=JSON.parse(localStorage.getItem('bacain_last')||'null'); if(!last) return; reader.scrollTop=last.scroll; document.getElementById('resumeBtn').style.display='none'; }
+
+document.getElementById('fileInput').addEventListener('change', async(e)=>{ const f=e.target.files[0]; if(!f) return; currentFile=f.name; seconds=0; setStatus('Memproses: '+f.name); try{ let t=""; if(f.name.endsWith('.pdf')){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; for(let i=1;i<=pdf.numPages;i++){ const p=await pdf.getPage(i); const c=await p.getTextContent(); t+="\n\n"+c.items.map(it=>it.str).join(' '); } } else if(f.name.endsWith('.docx')){ const buf=await f.arrayBuffer(); const r=await mammoth.extractRawText({arrayBuffer:buf}); t=r.value; } else { t=await f.text(); } originalText=t.replace(/\s+/g,' ').replace(/([.!?])\s+/g,'$1\n\n').trim(); currentText=originalText; renderText(currentText); reader.scrollTop=0; setStatus('✅ Selesai: '+f.name); }catch(err){ setStatus('❌ '+err.message); } });
+function speakText(){ if(!currentText) return alert('Upload dulu'); speechSynthesis.cancel(); isSpeaking=true; sentences=currentText.match(/[^.!?]+[.!?]+/g)||[currentText]; currentIdx=0; speakNext(); }
+function speakNext(){ if(!isSpeaking||currentIdx>=sentences.length){ setStatus('✅ Selesai'); return; } const u=new SpeechSynthesisUtterance(sentences[currentIdx]); u.lang='id-ID'; u.rate=parseFloat(document.getElementById('voiceRate').value); const voices=speechSynthesis.getVoices(); const idVoice=voices.find(v=>v.lang.toLowerCase().includes('id')); if(idVoice) u.voice=idVoice; u.onend=()=>{ currentIdx++; speakNext(); }; speechSynthesis.speak(u); }
+function stopSpeak(){ isSpeaking=false; speechSynthesis.cancel(); }
+async function translateText(){ if(!originalText) return alert('Upload dulu'); setStatus('Menerjemahkan...'); const dest=document.getElementById('targetLang').value; const chunks=currentText.match(/.{1,400}/g)||[]; let out=""; for(let c of chunks){ try{ const r=await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=auto|${dest}`); const j=await r.json(); out+=(j.responseData?.translatedText||c)+" "; }catch(e){ out+=c+" "; } } currentText=out; renderText(currentText); setStatus('🌐 Selesai'); }
+</script>
+</body>
+</html>
