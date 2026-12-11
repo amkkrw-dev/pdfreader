@@ -29,7 +29,6 @@ mark{background:#ffe600} mark.related{background:#ffcc80} mark.active{background
 #sheet{display:none;position:fixed;left:0;right:0;bottom:0;z-index:95;background:white;border-radius:20px 20px 0 0;padding:16px 14px 24px;max-height:80vh;overflow-y:auto}
 .grid{display:flex;flex-wrap:wrap;gap:8px} .grid button, .grid select{padding:11px 12px;border-radius:12px;border:1px solid #ddd;background:#f5f5f5;font-size:14px} .grid button{background:#ff6b35;color:white;border:none;font-weight:700} .grid button.secondary{background:#eee;color:#222}
 .bookmarkItem{background:#f5f5f5;border-radius:10px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;font-size:13px}
-/* KALIMAT YANG LAGI DIBACAKAN */
 .speakingPara{background:#fff3e0;border-left:4px solid #ff6b35;padding-left:12px}
 #nowPlaying{display:none;background:#ff6b35;color:white;padding:8px 12px;border-radius:10px;margin-top:8px;font-size:13px}
 </style>
@@ -70,4 +69,75 @@ function startTimer(){if(timerInterval) return; timerInterval=setInterval(()=>{s
 reader.addEventListener('scroll', ()=>{ startTimer(); if(!currentText) return; const pct=Math.round(reader.scrollTop/(reader.scrollHeight-reader.clientHeight)*100)||0; document.getElementById('progressFill').style.width=pct+'%'; document.getElementById('progressLabel').innerText=`${currentFile} • ${pct}%`; localStorage.setItem('bacain_last', JSON.stringify({file:currentFile, scroll:reader.scrollTop, pct:pct, text:currentText})); });
 document.getElementById('uploadBtn').addEventListener('click', ()=>document.getElementById('fileInput').click());
 document.getElementById('menuBtn').addEventListener('click', ()=>{ document.getElementById('sheet').style.display='block'; document.getElementById('sheetBg').style.display='block'; });
-document.getElementById('closeSheet').addEventListener('click', closeSheet); document
+document.getElementById('closeSheet').addEventListener('click', closeSheet); document.getElementById('sheetBg').addEventListener('click', closeSheet);
+function closeSheet(){ document.getElementById('sheet').style.display='none'; document.getElementById('sheetBg').style.display='none'; }
+document.getElementById('searchBtn').addEventListener('click', ()=>{ const s=document.getElementById('searchPanel'); s.style.display=s.style.display==='block'?'none':'block'; });
+document.getElementById('fontPlus').addEventListener('click', ()=>{fontSize+=2; reader.style.fontSize=fontSize+'px'}); document.getElementById('fontMinus').addEventListener('click', ()=>{fontSize-=2; reader.style.fontSize=fontSize+'px'});
+document.getElementById('cancelUploadBtn').addEventListener('click', ()=>{ cancelUpload=true; document.getElementById('uploadOverlay').style.display='none'; });
+function showUpload(pct,detail,page,total){ document.getElementById('uploadOverlay').style.display='flex'; document.getElementById('uploadPct').innerText=pct+'%'; document.getElementById('uploadFill').style.width=pct+'%'; document.getElementById('uploadDetail').innerText=detail; document.getElementById('uploadPage').innerText=`Halaman ${page} / ${total}`; }
+function hideUpload(){ document.getElementById('uploadOverlay').style.display='none'; }
+function renderText(t){ reader.innerHTML=t.split('\n\n').map((p,i)=> i===0?`<h2>${p.slice(0,120)}</h2>`:`<p>${p}</p>`).join(''); if(lastSearch) applyHighlight(); }
+document.getElementById('fileInput').addEventListener('change', async(e)=>{ const f=e.target.files[0]; if(!f) return; cancelUpload=false; currentFile=f.name; seconds=0; document.getElementById('uploadFileName').innerText=f.name; showUpload(0,'Membaca...',0,0); try{ let t=""; if(f.name.endsWith('.pdf')){ const buf=await f.arrayBuffer(); const pdf=await pdfjsLib.getDocument({data:buf}).promise; for(let i=1;i<=pdf.numPages;i++){ if(cancelUpload) return; const p=await pdf.getPage(i); const c=await p.getTextContent(); t+="\n\n"+c.items.map(it=>it.str).join(' '); showUpload(Math.round(i/pdf.numPages*90)+5,'Mengubah jadi teks...',i,pdf.numPages); } } else if(f.name.endsWith('.docx')){ const buf=await f.arrayBuffer(); const r=await mammoth.extractRawText({arrayBuffer:buf}); t=r.value; } else { t=await f.text(); } originalText=t.replace(/\s+/g,' ').replace(/([.!?])\s+/g,'$1\n\n').trim(); currentText=originalText; renderText(currentText); reader.scrollTop=0; showUpload(100,'Selesai!',0,0); setTimeout(hideUpload,600); setStatus('✅ '+f.name); }catch(err){ hideUpload(); setStatus('❌ '+err.message); } });
+function getRelatedWords(w){ const l=w.toLowerCase(); return [...new Set([w,'me'+l,'mem'+l,'men'+l,'meng'+l,'di'+l,'ter'+l,'ber'+l,'pe'+l,'per'+l,l+'kan',l+'an',l+'nya',l+'i'])]; }
+document.getElementById('searchInput').addEventListener('input', ()=>{ lastSearch=document.getElementById('searchInput').value.trim(); if(!lastSearch){ renderText(currentText); document.getElementById('indexBox').style.display='none'; return; } applyHighlight(); });
+function applyHighlight(){ const q=lastSearch; if(!q) return; const exact=document.getElementById('exactWord').checked, caseSens=document.getElementById('caseSensitive').checked, rel=document.getElementById('includeRelated').checked; let words=[q]; if(rel) words=[...new Set([...words, ...getRelatedWords(q)])]; words.sort((a,b)=>b.length-a.length); reader.innerHTML=currentText.split('\n\n').map((p,i)=>{ let text=p; words.forEach((w,wi)=>{ const flags=caseSens?'g':'gi'; const pat=exact?`\\b${w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`:w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); try{ text=text.replace(new RegExp(pat,flags),(m)=>`<mark class="${wi===0?'':'related'}">${m}</mark>`); }catch(e){} }); return i===0?`<h2>${text.slice(0,300)}</h2>`:`<p>${text}</p>`; }).join(''); searchResults=[...reader.querySelectorAll('mark')]; buildIndex(q); if(searchResults.length) jumpToResult(0); }
+function buildIndex(q){ indexData=[]; const flags=document.getElementById('caseSensitive').checked?'g':'gi'; const regex=new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), flags); let m; let idx=0; const paras=currentText.split('\n\n'); let charCount=0; let paraMap=[]; paras.forEach((p,pi)=>{ paraMap.push({start:charCount, end:charCount+p.length, para:pi}); charCount+=p.length+2; }); while((m=regex.exec(currentText))!==null){ const start=Math.max(0,m.index-45), end=Math.min(currentText.length, m.index+m[0].length+45); let snippet=currentText.slice(start,end).replace(/\n/g,' ').replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'), (x)=>`<b>${x}</b>`); const paraInfo=paraMap.find(x=> m.index>=x.start && m.index<=x.end)||{para:0}; indexData.push({no:idx+1, word:m[0], snippet:snippet, page:Math.floor(paraInfo.para/5)+1, pct:Math.round(m.index/currentText.length*100), pos:m.index}); idx++; if(idx>200) break; } indexData.sort((a,b)=>a.pos-b.pos); indexData.forEach((d,i)=>d.no=i+1); renderIndex(); }
+function renderIndex(){ const box=document.getElementById('indexBox'); if(!indexData.length){ box.style.display='none'; return; } box.style.display='block'; document.getElementById('indexList').innerHTML=indexData.map(d=>`<div class="indexItem" onclick="goToIndex(${d.pos},${d.no})"><div class="indexNum">${d.no}</div><div class="indexText">...${d.snippet}...<div style="font-size:11px;color:#888">Halaman ${d.page} • ${d.pct}%</div></div></div>`).join(''); }
+window.goToIndex=(pos,no)=>{ const idx=Math.max(0, Math.min(searchResults.length-1, no-1)); currentResultIdx=idx; jumpToResult(idx); };
+function jumpToResult(idx){ searchResults.forEach(m=>m.classList.remove('active','active-related')); if(idx<0||idx>=searchResults.length) return; const el=searchResults[idx]; el.classList.add(el.classList.contains('related')?'active-related':'active'); el.scrollIntoView({behavior:'smooth',block:'center'}); }
+document.getElementById('nextBtn').addEventListener('click', ()=>{ if(!searchResults.length) return; currentResultIdx=(currentResultIdx+1)%searchResults.length; jumpToResult(currentResultIdx); });
+document.getElementById('prevBtn').addEventListener('click', ()=>{ if(!searchResults.length) return; currentResultIdx=(currentResultIdx-1+searchResults.length)%searchResults.length; jumpToResult(currentResultIdx); });
+document.getElementById('clearSearchBtn').addEventListener('click', ()=>{ document.getElementById('searchInput').value=''; lastSearch=''; renderText(currentText); document.getElementById('indexBox').style.display='none'; });
+document.getElementById('sortBtn').addEventListener('click', ()=>{ sortByPos=!sortByPos; renderIndex(); });
+document.getElementById('exportIndexBtn').addEventListener('click', ()=>{ let txt=`INDEX: "${lastSearch}"\n`; indexData.forEach(d=>{ txt+=`${d.no}. ...${d.snippet.replace(/<[^>]*>/g,'')}... [Hal ${d.page}]\n`; }); navigator.clipboard.writeText(txt).then(()=>setStatus('📋 Index tersalin')); });
+function getSentenceIndexFromScroll(){
+  const paras=[...reader.querySelectorAll('p, h2')];
+  let visiblePara=null;
+  for(let p of paras){ if(p.offsetTop >= reader.scrollTop - 20){ visiblePara=p; break; } }
+  if(!visiblePara) visiblePara=paras[paras.length-1];
+  if(!visiblePara) return 0;
+  const paraText=visiblePara.innerText.slice(0,80);
+  const allSentences=currentText.match(/[^.!?]+[.!?]+/g)||[currentText];
+  let idx=allSentences.findIndex(s=> s.includes(paraText.slice(0,30)) || paraText.includes(s.slice(0,30)));
+  if(idx===-1){ idx=Math.floor(allSentences.length * (reader.scrollTop / reader.scrollHeight)); }
+  return Math.max(0, idx);
+}
+function speakFrom(mode){
+  if(!currentText) return alert('Upload dulu');
+  speechSynthesis.cancel(); isSpeaking=true;
+  document.getElementById('playBtn').innerText='⏸️';
+  document.getElementById('nowPlaying').style.display='block';
+  sentences=currentText.match(/[^.!?]+[.!?]+/g)||[currentText];
+  if(mode==='fromHere'){ currentIdx=getSentenceIndexFromScroll(); setStatus('🔊 Membacakan dari posisi kamu • Kalimat '+(currentIdx+1)+' dari '+sentences.length); }
+  else { currentIdx=0; setStatus('🔊 Membacakan dari awal'); }
+  setTimeout(()=>{ const paras=[...reader.querySelectorAll('p')]; if(paras[currentIdx]) paras[Math.min(currentIdx, paras.length-1)].scrollIntoView({behavior:'smooth', block:'center'}); },100);
+  speakNext();
+}
+function speakNext(){
+  if(!isSpeaking||currentIdx>=sentences.length){ stopSpeak(); setStatus('✅ Selesai dibacakan'); return; }
+  const text=sentences[currentIdx];
+  document.getElementById('nowPlayingText').innerText=`Membacakan ${currentIdx+1}/${sentences.length} • ${text.slice(0,60)}...`;
+  const paras=[...reader.querySelectorAll('p, h2')]; paras.forEach(p=>p.classList.remove('speakingPara'));
+  let target=null; for(let p of paras){ if(p.innerText.includes(text.slice(0,25))){ target=p; break; } }
+  if(target){ target.classList.add('speakingPara'); target.scrollIntoView({behavior:'smooth', block:'center'}); }
+  const u=new SpeechSynthesisUtterance(text); u.lang='id-ID'; u.rate=parseFloat(document.getElementById('voiceRate').value);
+  const v=speechSynthesis.getVoices(); const idV=v.find(x=>x.lang.toLowerCase().includes('id')); if(idV) u.voice=idV;
+  u.onend=()=>{ currentIdx++; speakNext(); }; u.onerror=()=>{ currentIdx++; speakNext(); };
+  speechSynthesis.speak(u);
+}
+function stopSpeak(){ isSpeaking=false; speechSynthesis.cancel(); document.getElementById('playBtn').innerText='🔊'; document.getElementById('nowPlaying').style.display='none'; document.querySelectorAll('.speakingPara').forEach(p=>p.classList.remove('speakingPara')); }
+document.getElementById('playBtn').addEventListener('click', ()=>{ if(isSpeaking){ stopSpeak(); return; } speakFrom('fromHere'); });
+document.getElementById('speakFromHereBtn').addEventListener('click', ()=>{ closeSheet(); speakFrom('fromHere'); });
+document.getElementById('speakFromStartBtn').addEventListener('click', ()=>{ closeSheet(); speakFrom('fromStart'); });
+document.getElementById('stopBtn').addEventListener('click', ()=>{ stopSpeak(); closeSheet(); });
+document.getElementById('stopPlayingBtn').addEventListener('click', stopSpeak);
+document.getElementById('bookmarkBtn').addEventListener('click', ()=>{ if(!currentText) return alert('Upload dulu'); const note=prompt('Nama penanda:', 'Tanda '+(bookmarks.length+1)); if(!note) return; const pct=Math.round(reader.scrollTop/(reader.scrollHeight-reader.clientHeight)*100)||0; bookmarks.push({id:Date.now(), file:currentFile, scroll:reader.scrollTop, pct:pct, note:note}); localStorage.setItem('bacain_bookmarks', JSON.stringify(bookmarks)); renderBookmarkList(); });
+function renderBookmarkList(){ document.getElementById('bookmarkCount').innerText=bookmarks.length; document.getElementById('bookmarkList').innerHTML=bookmarks.length?bookmarks.map(b=>`<div class="bookmarkItem"><div><b>🔖 ${b.note}</b><br><span style="font-size:11px;color:#666">${b.file} • ${b.pct}%</span></div><div><button onclick="window._go(${b.id})" style="padding:6px 10px;border-radius:8px">Lompat</button> <button onclick="window._del(${b.id})" style="padding:6px 10px;border-radius:8px">✕</button></div></div>`).join(''):'<p style="font-size:12px">Belum ada</p>'; }
+document.getElementById('listBookmarkBtn').addEventListener('click', ()=>{ const p=document.getElementById('bookmarkPanel'); p.style.display=p.style.display==='block'?'none':'block'; renderBookmarkList(); });
+window._go=(id)=>{ const b=bookmarks.find(x=>x.id===id); if(!b) return; reader.scrollTop=b.scroll; closeSheet(); }; window._del=(id)=>{ bookmarks=bookmarks.filter(x=>x.id!==id); localStorage.setItem('bacain_bookmarks', JSON.stringify(bookmarks)); renderBookmarkList(); };
+window.addEventListener('load', ()=>{ updateTimer(); renderBookmarkList(); const last=JSON.parse(localStorage.getItem('bacain_last')||'null'); if(last&&last.text){ currentText=last.text; originalText=last.text; currentFile=last.file; renderText(currentText); const btn=document.getElementById('resumeBtn'); btn.style.display='block'; btn.innerText=`▶️ Lanjutkan "${last.file}" dari ${last.pct}%`; } });
+document.getElementById('resumeBtn').addEventListener('click', ()=>{ const last=JSON.parse(localStorage.getItem('bacain_last')||'null'); if(!last) return; reader.scrollTop=last.scroll; document.getElementById('resumeBtn').style.display='none'; });
+document.getElementById('translateBtn').addEventListener('click', async()=>{ if(!originalText) return alert('Upload dulu'); setStatus('Menerjemahkan...'); closeSheet(); const dest=document.getElementById('targetLang').value; const chunks=currentText.match(/.{1,400}/g)||[]; let out=""; for(let c of chunks){ try{ const r=await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=auto|${dest}`); const j=await r.json(); out+=(j.responseData?.translatedText||c)+" "; }catch(e){ out+=c+" "; } } currentText=out; renderText(currentText); setStatus('🌐 Selesai'); });
+</script>
+</body>
+</html>
