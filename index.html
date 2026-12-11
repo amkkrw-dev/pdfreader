@@ -8,100 +8,140 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <style>
 *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial;background:#f6f2ea}
-header{position:fixed;top:0;left:0;right:0;z-index:20;background:#1a1a2e;padding:8px 10px}
+header{position:fixed;top:0;left:0;right:0;z-index:20;background:#1a1a2e;padding:8px 10px 10px}
 .top{display:flex;gap:6px;align-items:center}
-.top button, .top select{padding:8px 10px;border-radius:10px;border:none;font-size:14px;background:white}
-.top button{font-weight:700}
-#uploadBtn{background:#2ecc71;color:white;flex:1}
-#playBtn{background:#ff6b35;color:white}
-#menuBtn{background:#333;color:white;font-size:18px;padding:8px 12px}
-#searchBtn{background:#333;color:white}
-#panel{display:none;background:#2a2a44;border-radius:12px;padding:10px;margin-top:8px}
-#panel .row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-#panel button, #panel select, #panel input{padding:8px 10px;border-radius:10px;border:1px solid #ddd;font-size:13px;background:white}
-#panel button{background:#ff6b35;color:white;border:none;font-weight:700}
-#panel button.secondary{background:white;color:#222}
-#panel label{color:white;font-size:12px;display:flex;align-items:center;gap:4px}
-#searchPanel{display:none;margin-top:8px;background:#2a2a44;padding:8px;border-radius:12px}
-#searchPanel input{width:100%;padding:10px;border-radius:10px;border:none;font-size:15px;margin-bottom:6px}
-#searchPanel .row{display:flex;gap:6px}
-#searchPanel button{flex:1;padding:8px;border-radius:10px;border:none;background:#ff6b35;color:white;font-weight:700}
-#progressBar{height:3px;background:rgba(255,255,255,.2);margin-top:8px;border-radius:10px;overflow:hidden}
+.top button{padding:10px 12px;border-radius:12px;border:none;font-size:15px;background:#333;color:white;font-weight:700;cursor:pointer}
+#uploadBtn{background:#2ecc71;flex:1}
+#playBtn{background:#ff6b35}
+#menuBtn{background:#444;font-size:20px}
+#progressBar{height:4px;background:rgba(255,255,255,.25);margin-top:8px;border-radius:10px;overflow:hidden}
 #progressFill{height:100%;background:#2ecc71;width:0%}
 #progressText{font-size:11px;color:#ccc;margin-top:4px;display:flex;justify-content:space-between}
-#resumeBtn{background:#9b59b6;color:white;width:100%;border:none;padding:8px;border-radius:10px;margin-top:6px;display:none;font-weight:700}
-#bookmarkPanel{display:none;background:#2a2a44;border-radius:12px;padding:8px;margin-top:8px}
-.bookmarkItem{background:white;border-radius:10px;padding:8px;margin-bottom:6px;display:flex;justify-content:space-between;font-size:13px}
-main{padding:62px 12px 20px;max-width:800px;margin:0 auto}
-#reader{height:calc(100vh - 82px);overflow-y:auto;background:white;border-radius:14px;padding:20px;line-height:1.9;font-size:19px}
+main{padding:66px 12px 20px;max-width:800px;margin:0 auto}
+#reader{height:calc(100vh - 86px);overflow-y:auto;background:white;border-radius:14px;padding:20px;line-height:1.9;font-size:19px}
 mark{background:#ffe600} mark.related{background:#ffcc80} mark.active{background:#ff6b35;color:white} mark.active-related{background:#e65100;color:white}
+/* OVERLAY PROGRES UPLOAD - DI TENGAH, GEDE */
+#uploadOverlay{display:none;position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.7);align-items:center;justify-content:center;padding:20px}
+#uploadBox{background:white;border-radius:18px;padding:22px;width:100%;max-width:360px;text-align:center}
+#uploadBox h3{margin:0 0 6px} #uploadBox p{font-size:13px;color:#666;margin:4px 0}
+#uploadBar{height:10px;background:#eee;border-radius:10px;overflow:hidden;margin:14px 0}
+#uploadFill{height:100%;background:#2ecc71;width:0%;transition:width .2s}
+#uploadPct{font-size:28px;font-weight:800}
+/* SEARCH PANEL */
+#searchPanel{display:none;margin-top:8px;background:#2a2a44;padding:10px;border-radius:12px}
+#searchPanel input{width:100%;padding:11px;border-radius:10px;border:none;font-size:15px}
+#searchPanel button{flex:1;padding:9px;border:none;border-radius:10px;background:#ff6b35;color:white;font-weight:700}
+/* BOTTOM SHEET MENU - GANTI PANEL LAMA */
+#sheetBg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:90}
+#sheet{display:none;position:fixed;left:0;right:0;bottom:0;z-index:95;background:white;border-radius:20px 20px 0 0;padding:16px 14px 24px;max-height:75vh;overflow-y:auto}
+#sheet h3{margin:0 0 12px} .grid{display:flex;flex-wrap:wrap;gap:8px} .grid button, .grid select{padding:11px 12px;border-radius:12px;border:1px solid #ddd;background:#f5f5f5;font-size:14px} .grid button{background:#ff6b35;color:white;border:none;font-weight:700} .grid button.secondary{background:#eee;color:#222}
+.bookmarkItem{background:#f5f5f5;border-radius:10px;padding:10px;margin-bottom:8px;display:flex;justify-content:space-between;font-size:13px}
 </style>
 </head>
 <body>
 <header>
   <div class="top">
     <input type="file" id="fileInput" accept=".pdf,.docx,.txt" hidden>
-    <button id="uploadBtn" onclick="document.getElementById('fileInput').click()">📂 Upload</button>
-    <button id="searchBtn" onclick="toggleSearch()">🔍</button>
-    <button id="playBtn" onclick="toggleSpeak()">🔊</button>
-    <button id="menuBtn" onclick="toggleMenu()">⋮</button>
+    <button id="uploadBtn">📂 Upload</button>
+    <button id="searchBtn">🔍</button>
+    <button id="playBtn">🔊</button>
+    <button id="menuBtn">⋮</button>
   </div>
-
   <div id="searchPanel">
-    <input id="searchInput" placeholder="Cari kata... misal: baca" oninput="doSearch()" onkeydown="if(event.key==='Enter') nextResult()">
-    <div class="row"><button onclick="prevResult()">‹ Sebelumnya</button><button onclick="nextResult()">Berikutnya ›</button><button style="background:#555" onclick="clearSearch()">✕</button></div>
-    <div style="display:flex;gap:10px;color:white;font-size:12px;margin-top:6px"><label><input type="checkbox" id="exactWord"> Kata persis</label><label><input type="checkbox" id="caseSensitive"> Besar/kecil</label><label><input type="checkbox" id="includeRelated" checked> Berhubungan</label></div>
+    <input id="searchInput" placeholder="Cari kata... misal: baca">
+    <div style="display:flex;gap:6px;margin-top:8px"><button id="prevBtn">‹ Sebelumnya</button><button id="nextBtn">Berikutnya ›</button><button id="clearSearchBtn" style="background:#555">✕</button></div>
+    <div style="display:flex;gap:10px;color:white;font-size:12px;margin-top:8px"><label><input type="checkbox" id="exactWord"> Kata persis</label><label><input type="checkbox" id="caseSensitive"> Besar/kecil</label><label><input type="checkbox" id="includeRelated" checked> Berhubungan</label></div>
     <div id="searchCount" style="color:#ffeb3b;font-size:12px;margin-top:4px"></div>
   </div>
-
-  <div id="panel">
-    <div class="row">
-      <select id="voiceRate"><option value="0.8">Lambat</option><option value="1" selected>Normal</option><option value="1.3">Cepat</option></select>
-      <button class="secondary" onclick="stopSpeak()">⏹️ Stop</button>
-      <select id="targetLang"><option value="id">Ke Indonesia</option><option value="en">Ke Inggris</option></select>
-      <button onclick="translateText()">🌐 Terjemahkan</button>
-    </div>
-    <div class="row">
-      <button class="secondary" onclick="changeFont(1)">A+</button>
-      <button class="secondary" onclick="changeFont(-1)">A-</button>
-      <button class="secondary" onclick="markBookmark()">🔖 Tandai</button>
-      <button class="secondary" onclick="toggleBookmarkPanel()">📑 Tanda (<span id="bookmarkCount">0</span>)</button>
-      <button class="secondary" onclick="toggleMenu()">Tutup ✕</button>
-    </div>
-    <div id="bookmarkPanel"><div id="bookmarkList"></div></div>
-  </div>
-
   <div id="progressBar"><div id="progressFill"></div></div>
   <div id="progressText"><span id="progressLabel">Belum mulai • 0%</span><span id="timerBadge">⏱️ 00:00</span></div>
-  <button id="resumeBtn" onclick="resumeReading()">▶️ Lanjutkan</button>
+  <button id="resumeBtn" style="display:none;width:100%;margin-top:6px;padding:9px;border:none;border-radius:10px;background:#9b59b6;color:white;font-weight:700">▶️ Lanjutkan</button>
   <div id="status" style="color:#ffeb3b;font-size:12px"></div>
 </header>
 
 <main><div id="reader"><h2>Selamat datang di BacaIn 👋</h2><p>Upload file <b>PDF, DOCX, atau TXT</b>. Aplikasi akan mengubahnya menjadi teks bersih yang nyaman dibaca.</p></div></main>
 
+<!-- OVERLAY UPLOAD -->
+<div id="uploadOverlay"><div id="uploadBox"><h3>📂 Memproses Dokumen</h3><p id="uploadFileName">-</p><div id="uploadPct">0%</div><div id="uploadBar"><div id="uploadFill"></div></div><p id="uploadDetail">Menyiapkan...</p><p id="uploadPage">Halaman 0 / 0</p><button id="cancelUploadBtn" style="padding:10px 16px;border-radius:10px;border:1px solid #ddd;background:white">Batalkan</button></div></div>
+
+<!-- BOTTOM SHEET -->
+<div id="sheetBg"></div>
+<div id="sheet">
+  <h3>⚙️ Menu <span style="float:right;cursor:pointer" id="closeSheet">✕</span></h3>
+  <div class="grid">
+    <select id="voiceRate"><option value="0.8">Lambat</option><option value="1" selected>Normal</option><option value="1.3">Cepat</option></select>
+    <button class="secondary" id="stopBtn">⏹️ Stop Suara</button>
+    <select id="targetLang"><option value="id">Ke Indonesia</option><option value="en">Ke Inggris</option></select>
+    <button id="translateBtn">🌐 Terjemahkan</button>
+    <button class="secondary" id="fontPlus">A+</button>
+    <button class="secondary" id="fontMinus">A-</button>
+    <button class="secondary" id="bookmarkBtn">🔖 Tandai</button>
+    <button class="secondary" id="listBookmarkBtn">📑 Daftar Tanda (<span id="bookmarkCount">0</span>)</button>
+  </div>
+  <div id="bookmarkPanel" style="display:none;margin-top:12px"><div id="bookmarkList"></div></div>
+</div>
+
 <script>
-let originalText="", currentText="", currentFile="", sentences=[], currentIdx=0, isSpeaking=false, fontSize=19, bookmarks=JSON.parse(localStorage.getItem('bacain_bookmarks')||'[]'), seconds=0, totalSeconds=parseInt(localStorage.getItem('bacain_total_time')||'0'), timerInterval=null, searchResults=[], currentResultIdx=-1, lastSearch="";
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-function setStatus(t){document.getElementById('status').innerText=t}
-function toggleMenu(){ const p=document.getElementById('panel'); p.style.display=p.style.display==='block'?'none':'block'; if(p.style.display==='block') document.getElementById('searchPanel').style.display='none'; }
-function toggleSearch(){ const s=document.getElementById('searchPanel'); s.style.display=s.style.display==='block'?'none':'block'; if(s.style.display==='block'){ document.getElementById('panel').style.display='none'; setTimeout(()=>document.getElementById('searchInput').focus(),100); } }
-function changeFont(d){fontSize+=d*2; document.getElementById('reader').style.fontSize=fontSize+'px'}
+let originalText="", currentText="", currentFile="", sentences=[], currentIdx=0, isSpeaking=false, fontSize=19, bookmarks=JSON.parse(localStorage.getItem('bacain_bookmarks')||'[]'), seconds=0, totalSeconds=parseInt(localStorage.getItem('bacain_total_time')||'0'), timerInterval=null, searchResults=[], currentResultIdx=-1, lastSearch="", cancelUpload=false;
 const reader=document.getElementById('reader');
+function setStatus(t){document.getElementById('status').innerText=t}
 function fmt(s){const m=Math.floor(s/60),d=s%60; return String(m).padStart(2,'0')+':'+String(d).padStart(2,'0')}
 function updateTimer(){document.getElementById('timerBadge').innerText=`⏱️ ${fmt(seconds)} • Total ${fmt(totalSeconds)}`}
 function startTimer(){if(timerInterval) return; timerInterval=setInterval(()=>{seconds++; totalSeconds++; localStorage.setItem('bacain_total_time', totalSeconds); updateTimer();},1000)}
 reader.addEventListener('scroll', ()=>{ startTimer(); if(!currentText) return; const pct=Math.round(reader.scrollTop/(reader.scrollHeight-reader.clientHeight)*100)||0; document.getElementById('progressFill').style.width=pct+'%'; document.getElementById('progressLabel').innerText=`${currentFile} • ${pct}%`; localStorage.setItem('bacain_last', JSON.stringify({file:currentFile, scroll:reader.scrollTop, pct:pct, text:currentText})); });
 
-// RENDER TANPA PEMISAH HALAMAN
-function renderText(t){ document.getElementById('reader').innerHTML=t.split('\n\n').map((p,i)=> i===0?`<h2>${p.slice(0,120)}</h2>`:`<p>${p}</p>`).join(''); if(lastSearch) applyHighlight(); }
+// === SEMUA TOMBOL PAKAI addEventListener BIAR GAK GAGAL DI BRAVE ===
+document.getElementById('uploadBtn').addEventListener('click', ()=> document.getElementById('fileInput').click());
+document.getElementById('menuBtn').addEventListener('click', openSheet);
+document.getElementById('closeSheet').addEventListener('click', closeSheet);
+document.getElementById('sheetBg').addEventListener('click', closeSheet);
+function openSheet(){ document.getElementById('sheet').style.display='block'; document.getElementById('sheetBg').style.display='block'; }
+function closeSheet(){ document.getElementById('sheet').style.display='none'; document.getElementById('sheetBg').style.display='none'; }
+document.getElementById('searchBtn').addEventListener('click', ()=>{ const s=document.getElementById('searchPanel'); s.style.display=s.style.display==='block'?'none':'block'; if(s.style.display==='block') setTimeout(()=>document.getElementById('searchInput').focus(),100); });
+document.getElementById('fontPlus').addEventListener('click', ()=>{fontSize+=2; reader.style.fontSize=fontSize+'px'});
+document.getElementById('fontMinus').addEventListener('click', ()=>{fontSize-=2; reader.style.fontSize=fontSize+'px'});
+document.getElementById('cancelUploadBtn').addEventListener('click', ()=>{ cancelUpload=true; document.getElementById('uploadOverlay').style.display='none'; setStatus('❌ Upload dibatalkan'); });
 
-function getRelatedWords(w){ const l=w.toLowerCase(); return [...new Set([w,'me'+l,'mem'+l,'men'+l,'meng'+l,'di'+l,'ter'+l,'ber'+l,'pe'+l,'per'+l, l+'kan', l+'an', l+'nya', l+'i'])]; }
-function doSearch(){ lastSearch=document.getElementById('searchInput').value.trim(); if(!lastSearch){ renderText(currentText); document.getElementById('searchCount').innerText=''; return; } applyHighlight(); }
-function applyHighlight(){ const q=lastSearch; if(!q) return; const exact=document.getElementById('exactWord').checked, caseSens=document.getElementById('caseSensitive').checked, rel=document.getElementById('includeRelated').checked; let words=[q]; if(rel) words=[...new Set([...words, ...getRelatedWords(q)])]; words.sort((a,b)=>b.length-a.length); let html=currentText.split('\n\n').map((p,i)=>{ let text=p; words.forEach((w,wi)=>{ const flags=caseSens?'g':'gi'; const pat=exact?`\\b${escapeReg(w)}\\b`:escapeReg(w); try{ text=text.replace(new RegExp(pat,flags),(m)=>`<mark class="${wi===0?'':'related'}">${m}</mark>`); }catch(e){} }); return i===0?`<h2>${text.slice(0,300)}</h2>`:`<p>${text}</p>`; }).join(''); reader.innerHTML=html; searchResults=[...reader.querySelectorAll('mark')]; const main=reader.querySelectorAll('mark:not(.related)').length, rc=reader.querySelectorAll('mark.related').length; document.getElementById('searchCount').innerText=searchResults.length?`✅ ${main} "${q}" + ${rc} berhubungan • Total ${searchResults.length}`:`❌ Tidak ditemukan "${q}"`; if(searchResults.length) jumpToResult(0); }
-function escapeReg(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+function showUpload(pct, detail, page, total){ document.getElementById('uploadOverlay').style.display='flex'; document.getElementById('uploadPct').innerText=pct+'%'; document.getElementById('uploadFill').style.width=pct+'%'; document.getElementById('uploadDetail').innerText=detail; document.getElementById('uploadPage').innerText=`Halaman ${page} / ${total}`; }
+function hideUpload(){ document.getElementById('uploadOverlay').style.display='none'; }
+
+function renderText(t){ reader.innerHTML=t.split('\n\n').map((p,i)=> i===0?`<h2>${p.slice(0,120)}</h2>`:`<p>${p}</p>`).join(''); if(lastSearch) applyHighlight(); }
+
+// === UPLOAD + PROGRES PER HALAMAN ===
+document.getElementById('fileInput').addEventListener('change', async(e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  cancelUpload=false; currentFile=f.name; seconds=0;
+  document.getElementById('uploadFileName').innerText=f.name;
+  showUpload(0,'Membaca file...',0,0);
+  try{
+    let t="";
+    if(f.name.endsWith('.pdf')){
+      const buf=await f.arrayBuffer(); showUpload(5,'Membuka PDF...',0,0);
+      const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+      for(let i=1;i<=pdf.numPages;i++){
+        if(cancelUpload) return;
+        const p=await pdf.getPage(i); const c=await p.getTextContent(); t+="\n\n"+c.items.map(it=>it.str).join(' ');
+        const pct=Math.round(i/pdf.numPages*90)+5; showUpload(pct,'Mengubah jadi teks...',i,pdf.numPages);
+      }
+    } else if(f.name.endsWith('.docx')){
+      showUpload(30,'Membuka DOCX...',0,0); const buf=await f.arrayBuffer(); const r=await mammoth.extractRawText({arrayBuffer:buf}); t=r.value; showUpload(90,'Membersihkan teks...',0,0);
+    } else { showUpload(30,'Membaca TXT...',0,0); t=await f.text(); showUpload(90,'Membersihkan teks...',0,0); }
+    originalText=t.replace(/\s+/g,' ').replace(/([.!?])\s+/g,'$1\n\n').trim(); currentText=originalText; renderText(currentText); reader.scrollTop=0;
+    showUpload(100,'Selesai!',0,0); setTimeout(hideUpload,600);
+    setStatus('✅ Selesai: '+f.name+' • '+originalText.split(' ').length+' kata');
+  }catch(err){ hideUpload(); setStatus('❌ '+err.message); }
+});
+
+// === SEARCH ===
+function getRelatedWords(w){ const l=w.toLowerCase(); return [...new Set([w,'me'+l,'mem'+l,'men'+l,'meng'+l,'di'+l,'ter'+l,'ber'+l,'pe'+l,'per'+l,l+'kan',l+'an',l+'nya',l+'i'])]; }
+document.getElementById('searchInput').addEventListener('input', ()=>{ lastSearch=document.getElementById('searchInput').value.trim(); if(!lastSearch){ renderText(currentText); document.getElementById('searchCount').innerText=''; return; } applyHighlight(); });
+function applyHighlight(){ const q=lastSearch; if(!q) return; const exact=document.getElementById('exactWord').checked, caseSens=document.getElementById('caseSensitive').checked, rel=document.getElementById('includeRelated').checked; let words=[q]; if(rel) words=[...new Set([...words, ...getRelatedWords(q)])]; words.sort((a,b)=>b.length-a.length); reader.innerHTML=currentText.split('\n\n').map((p,i)=>{ let text=p; words.forEach((w,wi)=>{ const flags=caseSens?'g':'gi'; const pat=exact?`\\b${w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`:w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); try{ text=text.replace(new RegExp(pat,flags),(m)=>`<mark class="${wi===0?'':'related'}">${m}</mark>`); }catch(e){} }); return i===0?`<h2>${text.slice(0,300)}</h2>`:`<p>${text}</p>`; }).join(''); searchResults=[...reader.querySelectorAll('mark')]; const main=reader.querySelectorAll('mark:not(.related)').length, rc=reader.querySelectorAll('mark.related').length; document.getElementById('searchCount').innerText=searchResults.length?`✅ ${main} "${q}" + ${rc} berhubungan • Total ${searchResults.length}`:`❌ Tidak ditemukan`; if(searchResults.length) jumpToResult(0); }
 function jumpToResult(idx){ searchResults.forEach(m=>m.classList.remove('active','active-related')); if(idx<0||idx>=searchResults.length) return; const el=searchResults[idx]; el.classList.add(el.classList.contains('related')?'active-related':'active'); el.scrollIntoView({behavior:'smooth',block:'center'}); }
-function nextResult(){ if(!searchResults.length) return; currentResultIdx=(currentResultIdx+1)%searchResults.length; jumpToResult(currentResultIdx); }
-function prevResult(){ if(!searchResults.length) return; currentResultIdx=(currentResultIdx-1+searchResults.length)%searchResults.length; jumpToResult(currentResultIdx); }
-function clearSearch(){ document.getElementById('searchInput').value=''; lastSearch=''; renderText(currentText); document.getElementById('searchCount').innerText=''; }
+document.getElementById('nextBtn').addEventListener('click', ()=>{ if(!searchResults.length) return; currentResultIdx=(currentResultIdx+1)%searchResults.length; jumpToResult(currentResultIdx); });
+document.getElementById('prevBtn').addEventListener('click', ()=>{ if(!searchResults.length) return; currentResultIdx=(currentResultIdx-1+searchResults.length)%searchResults.length; jumpToResult(currentResultIdx); });
+document.getElementById('clearSearchBtn').addEventListener('click', ()=>{ document.getElementById('searchInput').value=''; lastSearch=''; renderText(currentText); document.getElementById('searchCount').innerText=''; });
 
-function markBookmark(){ if(!currentText) return alert('Upload dulu'); const note=prompt('Nama penanda:', 'Tanda '+(bookmarks.length+1)); if(!note) return
+// === BOOKMARK ===
+document.getElementById('bookmarkBtn').addEventListener('click', ()=>{ if(!currentText) return alert('Upload dulu'); const note=prompt('Nama penanda:', 'Tanda '+(bookmarks.length+1)); if(!note) return; const pct=Math.round(reader.scrollTop/(reader.scrollHeight-reader.clientHeight)*100)||0; bookmarks.push({id:Date.now(), file:currentFile, scroll:reader.scrollTop, pct:pct, note:note}); localStorage.setItem('bacain_bookmarks', JSON.stringify(bookmarks)); renderBookmarkList(); setStatus('🔖 '+note); });
+function renderBookmarkList(){ document.getElementBy
